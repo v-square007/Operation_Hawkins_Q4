@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hawkins National Lab</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Creepster&family=Share+Tech+Mono&display=swap');
+
+        :root {
+            --red-glow: #ff2a2a;
+            --red-dim: #3a0000;
+            --green-glow: #00ff00;
+            --green-dim: #002a00;
+            --text-color: #fff;
+            --bg-color: #0a0a0a;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--red-glow);
+            font-family: 'Share Tech Mono', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+            box-sizing: border-box;
+            overflow-x: hidden;
+            position: relative; /* Added for vignette */
+        }
+
+        /* NEW: Vignette Overlay */
+        body::before {
+            content: "";
+            display: block;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: radial-gradient(circle, transparent 70%, #000 100%);
+            z-index: 11; /* Above scanlines */
+            pointer-events: none;
+        }
+
+        /* CRT Scanline Effect */
+        body::after {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 10;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+            animation: jitter 0.05s infinite; /* Added jitter */
+        }
+
+        h1 {
+            font-family: 'Creepster', cursive;
+            font-size: 2.8rem;
+            text-shadow: 0 0 10px var(--red-glow), 0 0 20px #800000;
+            margin: 10px 0 5px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            animation: flicker 1.5s infinite; /* Made flicker faster */
+        }
+
+        .subtitle {
+            font-size: 0.9rem;
+            color: var(--text-color);
+            opacity: 0.8;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            text-align: center;
+        }
+
+        /* The Puzzle Container */
+        .puzzle-container {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            border: 2px solid #444;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.2);
+            margin-bottom: 20px;
+            transition: box-shadow 0.5s ease;
+        }
+
+        /* The Hidden Image */
+        .background-image {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            /* ------------------------------------------------ */
+            /* PASTE YOUR LINK INSIDE THE QUOTES BELOW 👇       */
+            background-image: url('https://placehold.co/600x600/000000/ff0000?text=YOUR+SECRET+MAP+HERE'); 
+            /* ------------------------------------------------ */
+            background-size: cover;
+            background-position: center;
+            z-index: 1;
+            filter: grayscale(100%) contrast(120%); 
+            transition: filter 0.5s ease;
+        }
+        
+        .background-image.revealed {
+            filter: grayscale(0%) contrast(100%);
+        }
+
+        /* The Grid */
+        .grid {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            z-index: 2;
+            transition: opacity 0.5s ease;
+        }
+
+        .tile {
+            background-color: #000;
+            border: 1px solid #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .tile:not(.solved)::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: url('data:image/svg+xml,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noiseFilter"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noiseFilter)" opacity="0.15"/%3E%3C/svg%3E');
+            opacity: 0.4;
+        }
+
+        .tile span {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--red-glow);
+            z-index: 3;
+            text-shadow: 0 0 5px var(--red-glow);
+        }
+
+        .tile.solved {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            pointer-events: none;
+        }
+        .tile.solved span { display: none; }
+
+        .tile.failed {
+            background-color: rgba(50, 0, 0, 0.95);
+            border: 1px solid var(--red-glow);
+            pointer-events: none;
+        }
+        .tile.failed span { display: none; }
+        .tile.failed::after { content: "✖"; font-size: 2rem; color: var(--red-glow); }
+
+        /* --- Modals --- */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.92);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            backdrop-filter: blur(5px);
+        }
+
+        .modal {
+            background: #050505;
+            border: 1px solid var(--red-glow);
+            padding: 25px;
+            width: 100%;
+            max-width: 350px;
+            text-align: center;
+            box-shadow: 0 0 30px rgba(255, 42, 42, 0.2);
+        }
+        
+        .question-text { font-size: 1.1rem; margin-bottom: 15px; color: var(--text-color); }
+        .hint-text { 
+            display: none; /* Hide hint by default */
+            font-size: 1rem; 
+            color: #aaa; 
+            margin-bottom: 20px; 
+            font-weight: bold;
+            letter-spacing: 1px;
+            border-top: 1px solid #333; 
+            padding-top: 10px; 
+        }
+        .warning-text { font-size: 0.8rem; color: #f0c000; margin-top: 15px; display: block; }
+
+        input[type="text"] {
+            width: 90%; padding: 12px; background: #111; border: 1px solid var(--red-glow);
+            color: var(--red-glow); font-family: 'Share Tech Mono', monospace; font-size: 1.1rem;
+            margin-bottom: 20px; text-align: center; text-transform: uppercase; outline: none;
+        }
+
+        .btn {
+            background: var(--red-glow); color: #000; border: none; padding: 12px 25px;
+            font-family: 'Share Tech Mono', monospace; font-weight: bold; font-size: 1rem;
+            cursor: pointer; text-transform: uppercase; letter-spacing: 1px;
+            box-shadow: 0 0 10px rgba(255, 42, 42, 0.5);
+            margin: 5px;
+        }
+        
+        .btn.abort-btn { background: transparent; color: #666; box-shadow: none; }
+        
+        .btn.hint-btn {
+            background: #4a4a4a; /* Neutral color for hint */
+            color: #fff;
+            box-shadow: none;
+        }
+
+        .btn.hint-btn:disabled {
+            background: #2a2a2a;
+            color: #555;
+            cursor: not-allowed;
+        }
+        
+        .final-btn {
+            margin-top: 10px; width: 320px; padding: 15px; background: transparent;
+            border: 2px solid var(--red-glow); color: var(--red-glow); font-size: 1.2rem;
+        }
+
+        /* --- Fullscreen Modals (Win/Lockout) --- */
+        .fullscreen-modal {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+ 
+        #winModal {
+            display: none;
+            background: var(--green-dim);
+            color: var(--green-glow);
+            justify-content: flex-start; /* Align to top */
+            padding-top: 10vh; /* Push content down a bit */
+        }
+
+        #winModal h2 {
+            font-family: 'Creepster';
+            font-size: 3rem;
+            margin: 0;
+            text-shadow: 0 0 20px var(--green-glow);
+            animation: flicker 3s infinite; /* Added flicker */
+        }
+        
+        #aiLoreDisplay {
+            font-style: italic;
+            color: #aaa;
+            margin-top: 20px;
+            max-width: 400px;
+            font-size: 0.9rem;
+            border-top: 1px solid var(--green-dim);
+            padding-top: 15px;
+        }
+
+        #lockoutModal {
+            display: none;
+            background: var(--red-dim);
+            color: var(--red-glow);
+        }
+        
+        #lockoutModal h2 {
+            font-family: 'Creepster';
+            font-size: 3rem;
+            margin: 0;
+            text-shadow: 0 0 20px var(--red-glow);
+            animation: flicker 2s infinite; /* Added flicker */
+        }
+
+        #lockoutTimer {
+            font-size: 5rem;
+            margin: 20px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>HAWKINS LAB</h1>
+    <div class="subtitle">Subject: 011 // Memory Recovery Protocol</div>
+
+    <div class="puzzle-container" id="puzzleContainer">
+        <div class="background-image" id="bgImage"></div>
+        <div class="grid" id="grid"></div>
+    </div>
+
+    <button class="btn final-btn" id="finalBtn" onclick="openFinalGuess()">I KNOW THE LOCATION</button>
+    
+    <!-- Normal Question Modal -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal" id="modalBox">
+            <div class="question-text" id="qText">Loading...</div>
+            <div class="hint-text" id="hText"></div>
+            <input type="text" id="answerInput" placeholder="INPUT DATA" autocomplete="off">
+            <div class="warning-text" id="warningText"></div>
+            <div>
+                <button class="btn" id="submitBtn">TRANSMIT</button>
+                <button class="btn hint-btn" id="hintBtn" onclick="showHint()">SHOW HINT</button>
+                <button class="btn abort-btn" onclick="closeModal()">ABORT</button>
+            </div>
+        </div>
+    </div>
+ 
+    <!-- ACCESS GRANTED SCREEN -->
+    <div class="fullscreen-modal" id="winModal">
+        <h2>ACCESS GRANTED</h2>
+        <p style="margin: 20px 0; font-size: 1.1rem;">LOCATION CONFIRMED.</p>
+        <hr style="border-color: #004400; width: 80%;">
+        <p style="font-size: 1.2rem; padding: 10px; color: #fff;">Show this screen to the council member to claim your letter.</p>
+    </div>
+ 
+    <!-- LOCKOUT SCREEN -->
+    <div class="fullscreen-modal" id="lockoutModal">
+        <h2>SECURITY LOCKOUT</h2>
+        <p>System frozen. Re-calibrating...</p>
+        <div id="lockoutTimer">20.0</div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const questions = [
+            { id: 1, q: "The Upside Down is trying to connect to your port. You can't close the gate, but you can build a burning barrier to filter the traffic. Name this blazing defense system.", a: ["FIREWALL"], h: "HINT: BURNING WALL" },
+            { id: 2, q: "A full Byte is a feast for a Demogorgon. But a baby Demodog prefers a smaller snack—specifically, half that amount (4 bits). What do you call this crunchy data?", a: ["NIBBLE"], h: "HINT: SMALL BITE" },
+            { id: 3, q: "The virus doubles every second. 1 becomes 2, 2 becomes 4... If you let it run for exactly ten generations (2 to the power of 10), what is the precise headcount of the horde?", a: ["1024"], h: "HINT: ONE KILO" },
+            { id: 4, q: "Before this moment, time did not exist for the machine. The clock struck zero on January 1st, 1970. Name this primal era from which all digital time flows.", a: ["UNIX", "UNIX EPOCH"], h: "HINT: LINUX BASE" },
+            { id: 5, q: "I don't need code to hack you. I just need to hover behind you at the Starcourt Arcade and watch your fingers hit the keys. What is this creepy, low-tech attack?", a: ["SHOULDER SURFING", "SHOULDERSURFING"], h: "HINT: LOOK BEHIND" },
+            { id: 6, q: "To you, I am just a 'Save' icon. But in 1985, I was a physical plastic square that held a pathetic 1.44MB of secrets. Name the disk.", a: ["FLOPPY", "FLOPPY DISK", "DISK"], h: "HINT: SAVE ICON" },
+            { id: 7, q: "You are lost in the Void. You scream into the radio, but you only want *yourself* to answer. What numerical IP address connects you right back to your own machine?", a: ["127.0.0.1", "LOCALHOST"], h: "HINT: HOME ADDRESS" },
+            { id: 8, q: "Will sent a message. To prove the Mind Flayer didn't twist his words, we ran it through a mathematical blender to get a unique fingerprint. What is this one-way string called?", a: ["HASH", "CHECKSUM", "HASHING"], h: "HINT: DIGITAL FINGERPRINT" },
+            { id: 9, q: "I didn't break in; you invited me. I looked like a harmless file. But once inside your gates, I released the soldiers. I am named after a trick from ancient history. What am I?", a: ["TROJAN", "TROJAN HORSE"], h: "HINT: WOODEN HORSE" }
+        ];
+
+        // --- FINAL ANSWER CONFIG ---
+        // Add your location names here in uppercase
+        const FINAL_ANSWERS = ["LIBRARY", "THE LIBRARY", "LIB"]; 
+        const LOCKOUT_DURATION_MS = 20000; // 20 seconds
+        const STORAGE_KEY_GAME = 'stranger_puzzle_v11';
+        const STORAGE_KEY_LOCKOUT = 'stranger_lockout_v11';
+        const STORAGE_KEY_WON = 'stranger_won_v11';
+
+        // --- GAME LOGIC ---
+        let gameState = JSON.parse(localStorage.getItem(STORAGE_KEY_GAME)) || new Array(9).fill('locked');
+        let activeIndex = null;
+        let isFinalMode = false;
+        let lockOutTime = parseInt(localStorage.getItem(STORAGE_KEY_LOCKOUT)) || 0;
+        let lockoutInterval;
+
+        const grid = document.getElementById('grid');
+        const modal = document.getElementById('modalOverlay');
+        const modalBox = document.getElementById('modalBox');
+        const winModal = document.getElementById('winModal');
+        const lockoutModal = document.getElementById('lockoutModal');
+        const lockoutTimerDisplay = document.getElementById('lockoutTimer');
+        const qText = document.getElementById('qText');
+        const hText = document.getElementById('hText');
+        const warningText = document.getElementById('warningText');
+        const ansInput = document.getElementById('answerInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const hintBtn = document.getElementById('hintBtn');
+ 
+        function initGrid() {
+            if(localStorage.getItem(STORAGE_KEY_WON) === 'true') {
+                triggerWinState();
+                return;
+            }
+            
+            const now = Date.now();
+            if (now < lockOutTime) {
+                triggerLockout(Math.ceil((lockOutTime - now) / 1000));
+            }
+
+            grid.innerHTML = '';
+            gameState.forEach((status, index) => {
+                const tile = document.createElement('div');
+                tile.className = `tile ${status !== 'locked' ? status : ''}`;
+                const span = document.createElement('span');
+                span.innerText = index + 1;
+                tile.appendChild(span);
+                tile.onclick = () => openTile(index);
+                grid.appendChild(tile);
+            });
+        }
+
+        function openTile(index) {
+            if (gameState[index] !== 'locked') return;
+            isFinalMode = false;
+            activeIndex = index;
+            modalBox.style.borderColor = "var(--red-glow)"; 
+            qText.innerText = questions[index].q;
+            hText.innerText = questions[index].h;
+            hText.style.display = 'none'; // Hide hint text initially
+            hintBtn.style.display = 'inline-block'; // Show hint button
+            hintBtn.disabled = false; // Enable hint button
+            warningText.innerText = "WARNING: You get one attempt. An incorrect answer will lock this tile forever.";
+            ansInput.value = '';
+            ansInput.style.display = 'block';
+            submitBtn.innerText = "TRANSMIT";
+            submitBtn.onclick = submitAnswer; // Make sure it points to the general submit
+            modal.style.display = 'flex';
+            ansInput.focus();
+        }
+
+        function openFinalGuess() {
+            const now = Date.now();
+            if (now < lockOutTime) {
+                alert(`SYSTEM LOCKOUT ACTIVE. WAIT ${Math.ceil((lockOutTime - now) / 1000)} SECONDS.`);
+                return;
+            }
+
+            isFinalMode = true;
+            activeIndex = null;
+            modalBox.style.borderColor = "#fff"; 
+            qText.innerText = "SYSTEM OVERRIDE: ENTER LOCATION NAME";
+            hText.style.display = 'none';
+            hintBtn.style.display = 'none'; // Hide hint button
+            warningText.innerText = "CAUTION: A wrong answer will trigger a 20-SECOND SYSTEM LOCKOUT.";
+            ansInput.value = '';
+            ansInput.style.display = 'block';
+            submitBtn.innerText = "OVERRIDE";
+            submitBtn.onclick = submitAnswer; // Points to the same function
+            modal.style.display = 'flex';
+            ansInput.focus();
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+            activeIndex = null;
+            isFinalMode = false;
+        }
+ 
+        function showHint() {
+            hText.style.display = 'block';
+            hintBtn.disabled = true; // Disable after one click
+        }
+ 
+        function submitAnswer() {
+            const input = ansInput.value.toUpperCase().trim();
+
+            if (isFinalMode) {
+                if (FINAL_ANSWERS.includes(input)) {
+                    closeModal();
+                    triggerWinState();
+                } else {
+                    closeModal();
+                    triggerLockout(LOCKOUT_DURATION_MS / 1000);
+                }
+                return;
+            }
+
+            if (activeIndex === null) return;
+            
+            const possibleAnswers = questions[activeIndex].a;
+            if (possibleAnswers.includes(input)) {
+                gameState[activeIndex] = 'solved';
+            } else {
+                gameState[activeIndex] = 'failed';
+                alert("ERROR: INCORRECT DATA. SECTOR LOCKED.");
+            }
+
+            localStorage.setItem(STORAGE_KEY_GAME, JSON.stringify(gameState));
+            closeModal();
+            initGrid();
+        }
+
+        function triggerWinState() {
+            localStorage.setItem(STORAGE_KEY_WON, 'true');
+            grid.style.opacity = '0';
+            document.getElementById('bgImage').classList.add('revealed');
+            document.getElementById('finalBtn').style.display = 'none';
+            winModal.style.display = 'flex';
+        }
+        
+        function triggerLockout(seconds) {
+            if (lockoutInterval) clearInterval(lockoutInterval); // Clear any existing timer
+            
+            lockOutTime = Date.now() + (seconds * 1000);
+            localStorage.setItem(STORAGE_KEY_LOCKOUT, lockOutTime);
+            
+            lockoutModal.style.display = 'flex';
+            
+            lockoutInterval = setInterval(() => {
+                const now = Date.now();
+                const remaining = (lockOutTime - now) / 1000;
+                
+                if (remaining <= 0) {
+                    clearInterval(lockoutInterval);
+                    lockoutModal.style.display = 'none';
+                    lockOutTime = 0; // Reset
+                    localStorage.setItem(STORAGE_KEY_LOCKOUT, 0);
+                } else {
+                    lockoutTimerDisplay.innerText = remaining.toFixed(1);
+                }
+            }, 100);
+        }
+        
+        // --- ✨ GEMINI API FUNCTIONS ✨ --- (REMOVED)
+
+        initGrid();
+    </script>
+    
+    <!-- NEW: Keyframe animations for theme -->
+    <style>
+        @keyframes flicker {
+            0%, 100% {
+                text-shadow: 0 0 10px var(--red-glow), 0 0 20px #800000;
+                opacity: 1;
+            }
+            30% {
+                text-shadow: 0 0 5px var(--red-glow), 0 0 10px #800000;
+                opacity: 0.7;
+            }
+            32% {
+                text-shadow: 0 0 10px var(--red-glow), 0 0 20px #800000;
+                opacity: 1;
+            }
+            60% {
+                text-shadow: 0 0 10px var(--red-glow), 0 0 20px #800000;
+                opacity: 1;
+            }
+            62% {
+                text-shadow: 0 0 2px var(--red-glow), 0 0 5px #800000;
+                opacity: 0.5;
+            }
+            64% {
+                text-shadow: 0 0 10px var(--red-glow), 0 0 20px #800000;
+                opacity: 1;
+            }
+        }
+
+        @keyframes jitter {
+            0% { transform: translate(0, 0); }
+            25% { transform: translate(0, 1px); }
+            50% { transform: translate(-1px, 0); }
+            75% { transform: translate(0, -1px); }
+            100% { transform: translate(1px, 0); }
+        }
+    </style>
+</body>
+</html>
